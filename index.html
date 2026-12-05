@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="tr">
 
 <head>
@@ -540,7 +540,7 @@
                     <option value="ru">🇷🇺 RU</option>
                     <option value="ja">🇯🇵 JA</option>
                 </select>
-                <button class="btn-refresh" id="btn-refresh" onclick="loadData()">🔄 Yenile</button>
+                <button class="btn-refresh" id="btn-refresh" onclick="resetAndLoadData()">🔄 Yenile</button>
             </div>
         </header>
 
@@ -571,53 +571,40 @@
                 <!-- Kaynak Seçimi -->
                 <div class="filter-group">
                     <div class="filter-wrap">
-                        <div class="pill active" id="src-afad" onclick="setSource('afad', this)">🇹🇷 AFAD (Türkiye)</div>
-                        <div class="pill" id="src-usgs" onclick="setSource('usgs', this)">🌍 USGS (Dünya Geneli)</div>
+                        <div class="pill active" id="src-afad" onclick="setSource('afad', this)">🇹🇷 Türkiye</div>
+                        <div class="pill" id="src-usgs" onclick="setSource('usgs', this)">🌍 Dünya</div>
                     </div>
                 </div>
 
-                <!-- Zaman Aralığı (Genişletilmiş Tarih Seçenekleri) -->
+                <!-- Zaman Aralığı (Sadeleştirilmiş) -->
                 <div class="filter-group">
-                    <span class="filter-group-title" id="txt-lbl-timerange">Tarih Aralığı:</span>
+                    <span class="filter-group-title" id="txt-lbl-timerange">Zaman:</span>
                     <div class="filter-wrap" id="timeFilters">
-                        <div class="pill" data-days="1" onclick="setTimeRange(1, this)">1 Gün</div>
-                        <div class="pill" data-days="3" onclick="setTimeRange(3, this)">3 Gün</div>
+                        <div class="pill" data-days="1" onclick="setTimeRange(1, this)">24 Saat</div>
                         <div class="pill active" data-days="7" onclick="setTimeRange(7, this)">7 Gün</div>
-                        <div class="pill" data-days="15" onclick="setTimeRange(15, this)">15 Gün</div>
                         <div class="pill" data-days="30" onclick="setTimeRange(30, this)">30 Gün</div>
-                        <div class="pill" data-days="45" onclick="setTimeRange(45, this)">45 Gün</div>
-                        <div class="pill" data-days="365" onclick="setTimeRange(365, this)">1 Sene</div>
-                        <div class="pill" data-days="1095" onclick="setTimeRange(1095, this)">3 Sene</div>
-                        <div class="pill" data-days="1825" onclick="setTimeRange(1825, this)">5 Sene</div>
-                        <div class="pill" data-days="3650" onclick="setTimeRange(3650, this)">10 Sene</div>
+                        <div class="pill" data-days="365" onclick="setTimeRange(365, this)">1 Yıl</div>
                     </div>
                 </div>
 
-                <!-- Büyüklük Seçimi (0.0'dan 9.0'a Kadar) -->
+                <!-- Şiddet Filtresi (0'dan Başlayan Sade Seçenekler) -->
                 <div class="filter-group">
-                    <span class="filter-group-title" id="txt-lbl-magnitude">Minimum Şiddet:</span>
+                    <span class="filter-group-title" id="txt-lbl-magnitude">Şiddet:</span>
                     <div class="filter-wrap" id="magFilters">
-                        <div class="pill active" data-mag="0" onclick="setMagnitudeFilter(0, this)">≥ 0.0</div>
-                        <div class="pill" data-mag="1" onclick="setMagnitudeFilter(1.0, this)">≥ 1.0</div>
+                        <div class="pill active" data-mag="0" onclick="setMagnitudeFilter(0, this)" id="mag-all">Tümü (0+)</div>
                         <div class="pill" data-mag="2" onclick="setMagnitudeFilter(2.0, this)">≥ 2.0</div>
                         <div class="pill" data-mag="3" onclick="setMagnitudeFilter(3.0, this)">≥ 3.0</div>
                         <div class="pill" data-mag="4" onclick="setMagnitudeFilter(4.0, this)">≥ 4.0</div>
                         <div class="pill" data-mag="5" onclick="setMagnitudeFilter(5.0, this)">≥ 5.0</div>
-                        <div class="pill" data-mag="6" onclick="setMagnitudeFilter(6.0, this)">≥ 6.0</div>
-                        <div class="pill" data-mag="7" onclick="setMagnitudeFilter(7.0, this)">≥ 7.0</div>
-                        <div class="pill" data-mag="8" onclick="setMagnitudeFilter(8.0, this)">≥ 8.0</div>
-                        <div class="pill" data-mag="9" onclick="setMagnitudeFilter(9.0, this)">≥ 9.0</div>
                     </div>
                 </div>
 
-                <!-- Sıralama Seçenekleri (En yüksek puan, En yeni, En eski) -->
+                <!-- Sıralama (Sade) -->
                 <div class="filter-group">
-                    <span class="filter-group-title" id="txt-lbl-sorting">Sıralama Ölçütü:</span>
+                    <span class="filter-group-title" id="txt-lbl-sorting">Sıralama:</span>
                     <div class="filter-wrap" id="sortFilters">
-                        <div class="pill active" id="sort-newest" onclick="setSortMode('newest', this)">🕒 En Yeni ➔ Eski</div>
-                        <div class="pill" id="sort-oldest" onclick="setSortMode('oldest', this)">⏳ Eskiden ➔ Yeniye</div>
-                        <div class="pill" id="sort-magdesc" onclick="setSortMode('magDesc', this)">🔥 En Yüksek Şiddet</div>
-                        <div class="pill" id="sort-magasc" onclick="setSortMode('magAsc', this)">🌱 En Düşük Şiddet</div>
+                        <div class="pill active" id="sort-newest" onclick="setSortMode('newest', this)">🕒 En Yeni</div>
+                        <div class="pill" id="sort-magdesc" onclick="setSortMode('magDesc', this)">🔥 En Şiddetli</div>
                     </div>
                 </div>
             </div>
@@ -643,7 +630,7 @@
                 <span class="nav-icon">🗺️</span>
                 <span id="nav-lbl-map">Harita</span>
             </div>
-            <div class="nav-item" onclick="loadData()">
+            <div class="nav-item" onclick="resetAndLoadData()">
                 <span class="nav-icon">⚡</span>
                 <span id="nav-lbl-live">Canlı Takip</span>
             </div>
@@ -656,248 +643,272 @@
         const i18n = {
             tr: {
                 appTitle: "DEPREM RADAR",
-                liveStatus: "● Canlı & Otomatik",
+                liveStatus: "● Canlı",
                 btnRefresh: "🔄 Yenile",
-                statTotal: "Toplam Kayıt",
+                statTotal: "Toplam",
                 statMax: "En Yüksek",
-                statFelt: "Hissedilen (≥3)",
-                searchPlaceholder: "Şehir veya ülke ara (Örn: İzmir, Japan)...",
-                lblTimeRange: "Tarih Aralığı:",
-                lblMagnitude: "Minimum Şiddet:",
-                lblSorting: "Sıralama Ölçütü:",
-                sortNewest: "🕒 En Yeni ➔ Eski",
-                sortOldest: "⏳ Eskiden ➔ Yeniye",
-                sortMagDesc: "🔥 En Yüksek Şiddet",
-                sortMagAsc: "🌱 En Düşük Şiddet",
+                statFelt: "Hissedilen (3+)",
+                searchPlaceholder: "Şehir veya bölge ara (Örn: İzmir, İstanbul)...",
+                srcTurkey: "🇹🇷 Türkiye",
+                srcWorld: "🌍 Dünya",
+                lblTimeRange: "Zaman:",
+                lblMagnitude: "Şiddet:",
+                lblSorting: "Sıralama:",
+                magAll: "Tümü (0+)",
+                hours24: "24 Saat",
+                sortNewest: "🕒 En Yeni",
+                sortMagDesc: "🔥 En Şiddetli",
                 navTabList: "Liste",
                 navTabMap: "Harita",
-                navTabLive: "Canlı Takip",
+                navTabLive: "Yenile",
                 depthUnit: "Derinlik",
-                clickForDetails: "Detay için tıkla ▾",
-                fullLocation: "Tam Konum",
+                clickForDetails: "Detay ▾",
+                fullLocation: "Konum",
                 coordinates: "Koordinat",
-                originDate: "Oluş Tarihi",
+                originDate: "Tarih",
                 trTimeLabel: "TR",
                 localTimeLabel: "Yerel",
-                loading: "Sismik veriler alınıyor, lütfen bekleyin...",
-                noData: "Arama kriterlerine uygun deprem bulunamadı.",
+                loading: "Güncel veriler alınıyor...",
+                noData: "Bu kriterlere uygun deprem bulunamadı.",
+                loadError: "Veriler yüklenemedi. İnternet bağlantınızı kontrol ediniz.",
                 daySuffix: "Gün",
-                yearSuffix: "Sene",
-                magLabels: { heavy: "Yıkıcı", strong: "Şiddetli", moderate: "Orta+", light: "Hafif+", minor: "Küçük" }
+                yearSuffix: "Yıl",
+                magLabels: { heavy: "Yıkıcı", strong: "Şiddetli", moderate: "Orta", light: "Hafif", minor: "Küçük" }
             },
             en: {
                 appTitle: "EARTHQUAKE RADAR",
-                liveStatus: "● Live & Automatic",
+                liveStatus: "● Live",
                 btnRefresh: "🔄 Refresh",
-                statTotal: "Total Events",
-                statMax: "Highest Mag",
-                statFelt: "Felt (≥3)",
-                searchPlaceholder: "Search city or country (e.g. California, Japan)...",
-                lblTimeRange: "Time Range:",
-                lblMagnitude: "Min Magnitude:",
-                lblSorting: "Sort By:",
-                sortNewest: "🕒 Newest First",
-                sortOldest: "⏳ Oldest First",
-                sortMagDesc: "🔥 Highest Magnitude",
-                sortMagAsc: "🌱 Lowest Magnitude",
+                statTotal: "Total",
+                statMax: "Highest",
+                statFelt: "Felt (3+)",
+                searchPlaceholder: "Search city or region...",
+                srcTurkey: "🇹🇷 Turkey",
+                srcWorld: "🌍 World",
+                lblTimeRange: "Time:",
+                lblMagnitude: "Magnitude:",
+                lblSorting: "Sort:",
+                magAll: "All (0+)",
+                hours24: "24 Hours",
+                sortNewest: "🕒 Newest",
+                sortMagDesc: "🔥 Strongest",
                 navTabList: "List",
                 navTabMap: "Map",
-                navTabLive: "Live Feed",
+                navTabLive: "Refresh",
                 depthUnit: "Depth",
-                clickForDetails: "Tap for details ▾",
-                fullLocation: "Full Location",
+                clickForDetails: "Details ▾",
+                fullLocation: "Location",
                 coordinates: "Coordinates",
-                originDate: "Event Date",
+                originDate: "Date",
                 trTimeLabel: "TR",
                 localTimeLabel: "Local",
-                loading: "Loading seismic data, please wait...",
-                noData: "No earthquakes matching your criteria.",
+                loading: "Fetching latest data...",
+                noData: "No earthquakes found for these filters.",
+                loadError: "Could not load data. Check your internet connection.",
                 daySuffix: "Days",
-                yearSuffix: "Years",
+                yearSuffix: "Year",
                 magLabels: { heavy: "Destructive", strong: "Strong", moderate: "Moderate", light: "Light", minor: "Minor" }
             },
             es: {
                 appTitle: "RADAR TERREMOTOS",
-                liveStatus: "● En vivo & Auto",
+                liveStatus: "● En vivo",
                 btnRefresh: "🔄 Actualizar",
-                statTotal: "Total Sismos",
-                statMax: "Mayor Magnitud",
-                statFelt: "Sentidos (≥3)",
-                searchPlaceholder: "Buscar ciudad o país (ej. México, Chile)...",
-                lblTimeRange: "Rango de Tiempo:",
-                lblMagnitude: "Magnitud Mínima:",
-                lblSorting: "Ordenar Por:",
+                statTotal: "Total",
+                statMax: "Máxima",
+                statFelt: "Sentidos (3+)",
+                searchPlaceholder: "Buscar ciudad o región...",
+                srcTurkey: "🇹🇷 Turquía",
+                srcWorld: "🌍 Mundo",
+                lblTimeRange: "Tiempo:",
+                lblMagnitude: "Magnitud:",
+                lblSorting: "Orden:",
+                magAll: "Todos (0+)",
+                hours24: "24 Horas",
                 sortNewest: "🕒 Más recientes",
-                sortOldest: "⏳ Más antiguos",
-                sortMagDesc: "🔥 Mayor Magnitud",
-                sortMagAsc: "🌱 Menor Magnitud",
+                sortMagDesc: "🔥 Más fuertes",
                 navTabList: "Lista",
                 navTabMap: "Mapa",
-                navTabLive: "En Vivo",
+                navTabLive: "Actualizar",
                 depthUnit: "Prof.",
-                clickForDetails: "Tocar para detalles ▾",
-                fullLocation: "Ubicación Completa",
+                clickForDetails: "Detalles ▾",
+                fullLocation: "Ubicación",
                 coordinates: "Coordenadas",
                 originDate: "Fecha",
                 trTimeLabel: "TR",
                 localTimeLabel: "Local",
-                loading: "Obteniendo datos sísmicos...",
+                loading: "Obteniendo datos...",
                 noData: "No se encontraron terremotos.",
+                loadError: "No se pudieron cargar los datos.",
                 daySuffix: "Días",
-                yearSuffix: "Años",
+                yearSuffix: "Año",
                 magLabels: { heavy: "Destructivo", strong: "Fuerte", moderate: "Moderado", light: "Leve", minor: "Menor" }
             },
             de: {
                 appTitle: "ERDBEBEN RADAR",
-                liveStatus: "● Live & Automatisch",
+                liveStatus: "● Live",
                 btnRefresh: "🔄 Aktualisieren",
                 statTotal: "Gesamt",
-                statMax: "Höchste Stärke",
-                statFelt: "Spürbar (≥3)",
-                searchPlaceholder: "Stadt oder Land suchen...",
+                statMax: "Stärkste",
+                statFelt: "Spürbar (3+)",
+                searchPlaceholder: "Stadt oder Region suchen...",
+                srcTurkey: "🇹🇷 Türkei",
+                srcWorld: "🌍 Welt",
                 lblTimeRange: "Zeitraum:",
-                lblMagnitude: "Min. Stärke:",
-                lblSorting: "Sortieren nach:",
-                sortNewest: "🕒 Neueste zuerst",
-                sortOldest: "⏳ Älteste zuerst",
-                sortMagDesc: "🔥 Höchste Stärke",
-                sortMagAsc: "🌱 Geringste Stärke",
+                lblMagnitude: "Stärke:",
+                lblSorting: "Sortierung:",
+                magAll: "Alle (0+)",
+                hours24: "24 Std.",
+                sortNewest: "🕒 Neueste",
+                sortMagDesc: "🔥 Stärkste",
                 navTabList: "Liste",
                 navTabMap: "Karte",
-                navTabLive: "Live",
+                navTabLive: "Aktualisieren",
                 depthUnit: "Tiefe",
-                clickForDetails: "Tippen für Details ▾",
-                fullLocation: "Genauer Ort",
+                clickForDetails: "Details ▾",
+                fullLocation: "Ort",
                 coordinates: "Koordinaten",
                 originDate: "Datum",
                 trTimeLabel: "TR",
                 localTimeLabel: "Lokal",
-                loading: "Erdbebendaten werden geladen...",
+                loading: "Aktuelle Daten werden geladen...",
                 noData: "Keine Erdbeben gefunden.",
+                loadError: "Daten konnten nicht geladen werden.",
                 daySuffix: "Tage",
-                yearSuffix: "Jahre",
+                yearSuffix: "Jahr",
                 magLabels: { heavy: "Zerstörerisch", strong: "Stark", moderate: "Mäßig", light: "Leicht", minor: "Gering" }
             },
             fr: {
                 appTitle: "RADAR SÉISMES",
-                liveStatus: "● En direct & Auto",
+                liveStatus: "● En direct",
                 btnRefresh: "🔄 Actualiser",
-                statTotal: "Total Séismes",
-                statMax: "Mag. Max",
-                statFelt: "Ressentis (≥3)",
-                searchPlaceholder: "Rechercher une ville ou un pays...",
+                statTotal: "Total",
+                statMax: "Max",
+                statFelt: "Ressentis (3+)",
+                searchPlaceholder: "Rechercher une ville ou région...",
+                srcTurkey: "🇹🇷 Turquie",
+                srcWorld: "🌍 Monde",
                 lblTimeRange: "Période:",
-                lblMagnitude: "Magnitude Min.:",
-                lblSorting: "Trier Par:",
-                sortNewest: "🕒 Plus Récents",
-                sortOldest: "⏳ Plus Anciens",
-                sortMagDesc: "🔥 Plus Forte Mag.",
-                sortMagAsc: "🌱 Plus Faible Mag.",
+                lblMagnitude: "Magnitude:",
+                lblSorting: "Tri:",
+                magAll: "Tous (0+)",
+                hours24: "24 Heures",
+                sortNewest: "🕒 Plus récents",
+                sortMagDesc: "🔥 Plus forts",
                 navTabList: "Liste",
                 navTabMap: "Carte",
-                navTabLive: "En Direct",
+                navTabLive: "Actualiser",
                 depthUnit: "Prof.",
-                clickForDetails: "Toucher pour détails ▾",
-                fullLocation: "Localisation",
+                clickForDetails: "Détails ▾",
+                fullLocation: "Lieu",
                 coordinates: "Coordonnées",
                 originDate: "Date",
                 trTimeLabel: "TR",
                 localTimeLabel: "Locale",
-                loading: "Chargement des données sismiques...",
+                loading: "Chargement des données...",
                 noData: "Aucun séisme trouvé.",
+                loadError: "Impossible de charger les données.",
                 daySuffix: "Jours",
-                yearSuffix: "Ans",
+                yearSuffix: "An",
                 magLabels: { heavy: "Destructeur", strong: "Fort", moderate: "Modéré", light: "Léger", minor: "Mineur" }
             },
             ar: {
                 appTitle: "رادار الزلازل",
-                liveStatus: "● مباشر وتلقائي",
+                liveStatus: "● مباشر",
                 btnRefresh: "🔄 تحديث",
-                statTotal: "إجمالي الزلازل",
-                statMax: "أعلى قوة",
-                statFelt: "المحسوسة (≥3)",
-                searchPlaceholder: "ابحث عن مدينة أو دولة...",
-                lblTimeRange: "الفترة الزمنية:",
-                lblMagnitude: "أدنى قوة:",
-                lblSorting: "ترتيب حسب:",
-                sortNewest: "🕒 الأحدث أولاً",
-                sortOldest: "⏳ الأقدم أولاً",
-                sortMagDesc: "🔥 الأقوى شدة",
-                sortMagAsc: "🌱 الأقل شدة",
+                statTotal: "الإجمالي",
+                statMax: "الأقوى",
+                statFelt: "المحسوسة (3+)",
+                searchPlaceholder: "ابحث عن مدينة أو منطقة...",
+                srcTurkey: "🇹🇷 تركيا",
+                srcWorld: "🌍 العالم",
+                lblTimeRange: "الفترة:",
+                lblMagnitude: "القوة:",
+                lblSorting: "الترتيب:",
+                magAll: "الكل (0+)",
+                hours24: "24 ساعة",
+                sortNewest: "🕒 الأحدث",
+                sortMagDesc: "🔥 الأقوى",
                 navTabList: "القائمة",
                 navTabMap: "الخريطة",
-                navTabLive: "مباشر",
-                depthUnit: "عمق",
-                clickForDetails: "اضغط للتفاصيل ▾",
-                fullLocation: "الموقع الكامل",
+                navTabLive: "تحديث",
+                depthUnit: "العمق",
+                clickForDetails: "التفاصيل ▾",
+                fullLocation: "الموقع",
                 coordinates: "الإحداثيات",
-                originDate: "تاريخ الحدث",
+                originDate: "التاريخ",
                 trTimeLabel: "تركيا",
                 localTimeLabel: "محلي",
-                loading: "جاري تحميل البيانات الزلزالية...",
-                noData: "لم يتم العثور على زلازل مطابقة.",
+                loading: "جاري جلب أحدث البيانات...",
+                noData: "لم يتم العثور على زلازل.",
+                loadError: "تعذر تحميل البيانات. تحقق من الإنترنت.",
                 daySuffix: "أيام",
-                yearSuffix: "سنوات",
+                yearSuffix: "سنة",
                 magLabels: { heavy: "مدمر", strong: "قوي", moderate: "متوسط", light: "خفيف", minor: "بسيط" }
             },
             ru: {
                 appTitle: "РАДАР ЗЕМЛЕТРЯСЕНИЙ",
-                liveStatus: "● В реальном времени",
+                liveStatus: "● Онлайн",
                 btnRefresh: "🔄 Обновить",
-                statTotal: "Всего событий",
-                statMax: "Макс. сила",
-                statFelt: "Ощутимые (≥3)",
-                searchPlaceholder: "Поиск города или страны...",
+                statTotal: "Всего",
+                statMax: "Макс.",
+                statFelt: "Ощутимые (3+)",
+                searchPlaceholder: "Поиск города или региона...",
+                srcTurkey: "🇹🇷 Турция",
+                srcWorld: "🌍 Мир",
                 lblTimeRange: "Период:",
-                lblMagnitude: "Мин. магнитуда:",
+                lblMagnitude: "Сила:",
                 lblSorting: "Сортировка:",
-                sortNewest: "🕒 Сначала новые",
-                sortOldest: "⏳ Сначала старые",
-                sortMagDesc: "🔥 Самые сильные",
-                sortMagAsc: "🌱 Самые слабые",
+                magAll: "Все (0+)",
+                hours24: "24 часа",
+                sortNewest: "🕒 Новые",
+                sortMagDesc: "🔥 Сильные",
                 navTabList: "Список",
                 navTabMap: "Карта",
-                navTabLive: "Прямой эфир",
+                navTabLive: "Обновить",
                 depthUnit: "Глубина",
-                clickForDetails: "Нажмите для деталей ▾",
-                fullLocation: "Локация",
+                clickForDetails: "Подробнее ▾",
+                fullLocation: "Место",
                 coordinates: "Координаты",
-                originDate: "Дата события",
+                originDate: "Дата",
                 trTimeLabel: "ТР",
                 localTimeLabel: "Местное",
-                loading: "Загрузка сейсмических данных...",
+                loading: "Загрузка свежих данных...",
                 noData: "Землетрясений не найдено.",
-                daySuffix: "дней",
-                yearSuffix: "лет",
+                loadError: "Не удалось загрузить данные.",
+                daySuffix: "дн.",
+                yearSuffix: "год",
                 magLabels: { heavy: "Разрушительное", strong: "Сильное", moderate: "Умеренное", light: "Слабое", minor: "Незначительное" }
             },
             ja: {
                 appTitle: "地震レーダー",
-                liveStatus: "● リアルタイム自動更新",
+                liveStatus: "● ライブ",
                 btnRefresh: "🔄 更新",
-                statTotal: "総地震数",
-                statMax: "最大規模",
-                statFelt: "有感 (≥3)",
-                searchPlaceholder: "都市または国を検索...",
+                statTotal: "合計",
+                statMax: "最大",
+                statFelt: "有感 (3+)",
+                searchPlaceholder: "都市または地域を検索...",
+                srcTurkey: "🇹🇷 トルコ",
+                srcWorld: "🌍 世界",
                 lblTimeRange: "期間:",
-                lblMagnitude: "最小マグニチュード:",
+                lblMagnitude: "規模:",
                 lblSorting: "並び替え:",
-                sortNewest: "🕒 新しい順",
-                sortOldest: "⏳ 古い順",
-                sortMagDesc: "🔥 規模の大きい順",
-                sortMagAsc: "🌱 規模の小さい順",
+                magAll: "すべて (0+)",
+                hours24: "24時間",
+                sortNewest: "🕒 新着順",
+                sortMagDesc: "🔥 規模順",
                 navTabList: "リスト",
                 navTabMap: "地図",
-                navTabLive: "ライブ監視",
+                navTabLive: "更新",
                 depthUnit: "深さ",
-                clickForDetails: "詳細を表示 ▾",
-                fullLocation: "震央地名",
+                clickForDetails: "詳細 ▾",
+                fullLocation: "震央",
                 coordinates: "座標",
-                originDate: "発生日時",
+                originDate: "日時",
                 trTimeLabel: "トルコ",
                 localTimeLabel: "現地",
-                loading: "地震データを取得中...",
+                loading: "最新データを取得中...",
                 noData: "該当する地震はありません。",
+                loadError: "データを読み込めませんでした。",
                 daySuffix: "日",
                 yearSuffix: "年",
                 magLabels: { heavy: "壊滅的", strong: "強い", moderate: "中程度", light: "軽微", minor: "微小" }
@@ -918,21 +929,23 @@
             document.getElementById('txt-stat-max').innerText = t.statMax;
             document.getElementById('txt-stat-felt').innerText = t.statFelt;
             document.getElementById('searchInput').placeholder = t.searchPlaceholder;
+            document.getElementById('src-afad').innerText = t.srcTurkey;
+            document.getElementById('src-usgs').innerText = t.srcWorld;
             document.getElementById('txt-lbl-timerange').innerText = t.lblTimeRange;
             document.getElementById('txt-lbl-magnitude').innerText = t.lblMagnitude;
             document.getElementById('txt-lbl-sorting').innerText = t.lblSorting;
+            document.getElementById('mag-all').innerText = t.magAll;
             document.getElementById('sort-newest').innerText = t.sortNewest;
-            document.getElementById('sort-oldest').innerText = t.sortOldest;
             document.getElementById('sort-magdesc').innerText = t.sortMagDesc;
-            document.getElementById('sort-magasc').innerText = t.sortMagAsc;
             document.getElementById('nav-lbl-list').innerText = t.navTabList;
             document.getElementById('nav-lbl-map').innerText = t.navTabMap;
             document.getElementById('nav-lbl-live').innerText = t.navTabLive;
 
-            // Zaman butonlarının eklerini güncelle
             document.querySelectorAll('#timeFilters .pill').forEach(pill => {
                 const days = parseInt(pill.getAttribute('data-days'));
-                if (days >= 365) {
+                if (days === 1) {
+                    pill.innerText = t.hours24;
+                } else if (days >= 365) {
                     const y = Math.round(days / 365);
                     pill.innerText = `${y} ${t.yearSuffix}`;
                 } else {
@@ -1047,6 +1060,28 @@
             loadData();
         }
 
+        function resetAndLoadData() {
+            rawData = [];
+            currentFilteredList = [];
+            currentPage = 1;
+            try {
+                localStorage.clear();
+                sessionStorage.clear();
+            } catch (e) {}
+
+            if (leafletMap) {
+                mapMarkers.forEach(m => leafletMap.removeLayer(m));
+                mapMarkers = [];
+            }
+
+            document.getElementById('stat-count').innerText = '-';
+            document.getElementById('stat-max').innerText = '-';
+            document.getElementById('stat-felt').innerText = '-';
+            document.getElementById('paginationContainer').style.display = 'none';
+
+            loadData(false);
+        }
+
         async function loadData(isBackground = false) {
             const container = document.getElementById('eqContainer');
             const t = i18n[currentLang] || i18n.tr;
@@ -1054,15 +1089,16 @@
                 container.innerHTML = `<div class="spinner">${t.loading}</div>`;
             }
 
+            const cacheBust = Date.now();
             try {
                 if (currentSource === 'afad') {
                     const now = new Date();
                     const past = new Date(now.getTime() - currentDays * 24 * 60 * 60 * 1000);
 
-                    const sStr = past.toISOString().slice(0, 10) + "%2000:00:00";
-                    const eStr = now.toISOString().slice(0, 10) + "%2023:59:59";
+                    const sStr = past.toISOString().slice(0, 19).replace('T', '%20');
+                    const eStr = now.toISOString().slice(0, 19).replace('T', '%20');
 
-                    let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=500&orderby=timedesc`;
+                    let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=500&orderby=timedesc&_t=${cacheBust}`;
                     if (minMagnitude > 0) {
                         url += `&minmag=${minMagnitude}`;
                     }
@@ -1070,41 +1106,40 @@
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 9000);
 
-                    const res = await fetch(url, { signal: controller.signal });
+                    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
                     clearTimeout(timeoutId);
 
                     if (!res.ok) throw new Error(`AFAD HTTP ${res.status}`);
                     const data = await res.json();
                     if (!Array.isArray(data)) throw new Error("AFAD geçersiz veri");
 
-                    rawData = data.map(x => ({
-                        mag: parseFloat(x.magnitude) || 0,
-                        location: x.location || 'Konum belirtilmedi',
-                        country: x.country || 'Türkiye',
-                        province: x.province || '',
-                        district: x.district || '',
-                        depth: x.depth !== undefined && x.depth !== null ? String(x.depth) : '-',
-                        date: x.date ? String(x.date) : '',
-                        lat: parseFloat(x.latitude),
-                        lng: parseFloat(x.longitude),
-                        source: 'AFAD'
-                    }));
+                    rawData = data.map(x => {
+                        const dNum = parseFloat(x.depth);
+                        return {
+                            mag: parseFloat(x.magnitude) || 0,
+                            location: x.location || 'Konum belirtilmedi',
+                            country: x.country || 'Türkiye',
+                            province: x.province || '',
+                            district: x.district || '',
+                            depth: !isNaN(dNum) ? dNum.toFixed(1) : '-',
+                            date: x.date ? String(x.date) : '',
+                            lat: parseFloat(x.latitude),
+                            lng: parseFloat(x.longitude),
+                            source: 'AFAD'
+                        };
+                    });
                 } else {
-                    const past = new Date();
-                    past.setDate(past.getDate() - currentDays);
-                    const startTime = past.toISOString().slice(0, 10);
+                    const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
+                    const startTime = past.toISOString();
 
-                    // 0.0 seçiliyse kısa aralıklarda gerçekten 0'dan başlat; çok uzun aralıklarda API limit=500 koruması için makul taban kullan
                     let minM = minMagnitude;
-                    if (minMagnitude === 0 && currentDays >= 3650) minM = 4.5;
-                    else if (minMagnitude === 0 && currentDays >= 1095) minM = 4.0;
-                    else if (minMagnitude === 0 && currentDays >= 365) minM = 3.5;
+                    if (minMagnitude === 0 && currentDays >= 365) minM = 3.5;
                     else if (minMagnitude === 0 && currentDays >= 30) minM = 2.5;
 
-                    const url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${startTime}&minmagnitude=${minM}&limit=500&orderby=time`;
+                    const url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=500&orderby=time&_t=${cacheBust}`;
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 12000);
-                    const res = await fetch(url, { signal: controller.signal });
+                    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
                     clearTimeout(timeoutId);
 
                     if (!res.ok) throw new Error(`USGS HTTP ${res.status}`);
@@ -1148,10 +1183,11 @@
 
         async function tryFallbackData() {
             const container = document.getElementById('eqContainer');
+            const t = i18n[currentLang] || i18n.tr;
+            const cacheBust = Date.now();
             try {
-                const past = new Date();
-                past.setDate(past.getDate() - currentDays);
-                const startTime = past.toISOString().slice(0, 10);
+                const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
+                const startTime = past.toISOString();
 
                 let minM = minMagnitude;
                 if (minMagnitude === 0) {
@@ -1159,12 +1195,12 @@
                     else if (currentDays >= 7) minM = 1.5;
                 }
 
-                let url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${startTime}&minmagnitude=${minM}&limit=200&orderby=time`;
+                let url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=200&orderby=time&_t=${cacheBust}`;
                 if (currentSource === 'afad') {
                     url += `&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45`;
                 }
 
-                const res = await fetch(url);
+                const res = await fetch(url, { cache: 'no-store' });
                 const data = await res.json();
                 rawData = (data.features || []).map(f => {
                     const coords = f.geometry?.coordinates || [];
@@ -1185,7 +1221,7 @@
                 });
 
                 if (rawData.length === 0 && currentSource === 'afad') {
-                    const res2 = await fetch(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${startTime}&minmagnitude=${Math.max(minMagnitude, 2.5)}&limit=100&orderby=time`);
+                    const res2 = await fetch(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${Math.max(minMagnitude, 2.5)}&limit=100&orderby=time&_t=${cacheBust}`, { cache: 'no-store' });
                     const data2 = await res2.json();
                     rawData = (data2.features || []).map(f => ({
                         mag: typeof f.properties.mag === 'number' ? f.properties.mag : 0,
@@ -1205,7 +1241,7 @@
                 updateLiveIndicator();
                 applyFilters();
             } catch (e) {
-                container.innerHTML = `<div class="spinner" style="color:#ef4444;">Veriler yüklenemedi. İnternet bağlantınızı kontrol ediniz.</div>`;
+                container.innerHTML = `<div class="spinner" style="color:#ef4444;">${t.loadError}</div>`;
             }
         }
 
@@ -1313,8 +1349,8 @@
                             </div>
                         </div>
                         <div class="eq-meta">
-                            <div style="font-weight: 800; color: #38BDF8; font-size: 13px;">${trTime} <span style="font-size: 9px; font-weight: normal; color: #64748B;">${t.trTimeLabel}</span></div>
-                            <div style="font-size: 11px; color: #FBBF24; font-weight: 700; margin-top: 2px;">${localTime} <span style="font-size: 9px; font-weight: normal; color: #64748B;">${t.localTimeLabel}</span></div>
+                            <div style="font-weight: 800; color: #38BDF8; font-size: 13px;">${trTime}</div>
+                            ${localTime !== trTime ? `<div style="font-size: 11px; color: #FBBF24; font-weight: 700; margin-top: 2px;">${localTime} <span style="font-size: 9px; font-weight: normal; color: #64748B;">${t.localTimeLabel}</span></div>` : ''}
                         </div>
                     </div>
                     <!-- Her telefonda net gözüken tam tarih şeridi -->
@@ -1505,8 +1541,23 @@
             });
         }
 
-        loadData();
+        // Her açılışta ve uygulama öne geldiğinde eski verileri temizleyip taze veri çek
+        resetAndLoadData();
         startAutoRefresh();
+
+        window.addEventListener('pageshow', (e) => {
+            if (e.persisted) resetAndLoadData();
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                resetAndLoadData();
+            }
+        });
+
+        document.addEventListener('resume', () => {
+            resetAndLoadData();
+        });
     </script>
 </body>
 
