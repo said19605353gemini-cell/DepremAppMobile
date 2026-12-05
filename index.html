@@ -1107,16 +1107,21 @@
             loadData(false);
         }
 
-        async function fetchJsonNoCache(url, timeoutMs = 9000) {
+        async function fetchTextNoCache(url, timeoutMs = 10000) {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
             try {
                 const res = await fetch(url, { signal: controller.signal });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                return await res.json();
+                return await res.text();
             } finally {
                 clearTimeout(timeoutId);
             }
+        }
+
+        async function fetchJsonNoCache(url, timeoutMs = 9000) {
+            const text = await fetchTextNoCache(url, timeoutMs);
+            return JSON.parse(text);
         }
 
         function mapUsgsFeatures(features, sourceLabel) {
@@ -1162,6 +1167,75 @@
                     source: 'AFAD'
                 };
             });
+        }
+
+        async function fetchAfadLastEarthquakes(cacheBust) {
+            const url = `https://deprem.afad.gov.tr/last-earthquakes.html?_t=${cacheBust}`;
+            const html = await fetchTextNoCache(url, 10000);
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const rows = Array.from(doc.querySelectorAll('table tr'));
+            const cutoffMs = Date.now() - currentDays * 24 * 60 * 60 * 1000;
+            const list = [];
+
+            for (const row of rows) {
+                const cells = row.querySelectorAll('td');
+                if (cells.length < 7) continue;
+
+                const dateStr = (cells[0].textContent || '').trim();
+                const lat = parseFloat((cells[1].textContent || '').trim());
+                const lng = parseFloat((cells[2].textContent || '').trim());
+                const depthNum = parseFloat((cells[3].textContent || '').trim());
+                const mag = parseFloat((cells[5].textContent || '').trim()) || 0;
+                const location = (cells[6].textContent || '').trim() || 'Konum belirtilmedi';
+                const link = cells[7]?.querySelector('a')?.getAttribute('href') || '';
+                const idMatch = link.match(/(\d+)/);
+                const eventId = idMatch ? idMatch[1] : `${dateStr}_${lat}_${lng}`;
+
+                // last-earthquakes.html Tarih(TS) sütunu Türkiye Saati (UTC+3) olarak gelir
+                const epochMs = dateStr ? new Date(`${dateStr.replace(' ', 'T')}+03:00`).getTime() : 0;
+                if (epochMs && epochMs < cutoffMs) continue;
+
+                const provMatch = location.match(/\(([^)]+)\)\s*$/);
+                const province = provMatch ? provMatch[1].trim() : '';
+
+                list.push({
+                    id: `afad_${eventId}`,
+                    mag,
+                    location,
+                    country: 'Türkiye',
+                    province,
+                    district: '',
+                    depth: !isNaN(depthNum) ? depthNum.toFixed(1) : '-',
+                    date: epochMs || dateStr,
+                    lat: isNaN(lat) ? 0 : lat,
+                    lng: isNaN(lng) ? 0 : lng,
+                    source: 'AFAD-Live'
+                });
+            }
+
+            if (!list.length) throw new Error('AFAD last-earthquakes.html boş');
+            return list;
+        }
+
+        async function fetchAfadCombined(cacheBust) {
+            // 24 Saat için doğrudan last-earthquakes.html; daha uzun aralıklar için last-earthquakes.html + apiv2 birleştir
+            const livePromise = fetchAfadLastEarthquakes(cacheBust).catch(() => null);
+            const apiPromise = currentDays > 1 ? fetchAfadOfficial(cacheBust).catch(() => null) : Promise.resolve(null);
+
+            const [liveList, apiList] = await Promise.all([livePromise, apiPromise]);
+            if (!liveList && !apiList) throw new Error('AFAD kaynakları yanıt vermedi');
+
+            const merged = new Map();
+            const addItem = (item) => {
+                // Yaklaşık zaman (dakika) + konum ile mükerrer kayıtları tekilleştir
+                const tKey = typeof item.date === 'number' ? Math.round(item.date / 60000) : getEventEpoch(item.date);
+                const dedupeKey = `${tKey}_${item.mag.toFixed(1)}_${item.lat.toFixed(2)}_${item.lng.toFixed(2)}`;
+                if (!merged.has(dedupeKey)) merged.set(dedupeKey, item);
+            };
+
+            (liveList || []).forEach(addItem);
+            (apiList || []).forEach(addItem);
+            return Array.from(merged.values());
         }
 
         async function fetchAfadOfficial(cacheBust) {
@@ -1271,7 +1345,7 @@
 
             const pipelines = {
                 afad: [
-                    { name: 'AFAD', fn: () => fetchAfadOfficial(cacheBust) },
+                    { name: 'AFAD', fn: () => fetchAfadCombined(cacheBust) },
                     { name: `AFAD ${backupTag}`, fn: () => fetchOrhanApi('afad', cacheBust) },
                     { name: `Kandilli ${backupTag}`, fn: () => fetchOrhanApi('kandilli', cacheBust) },
                     { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true) },
@@ -1279,7 +1353,7 @@
                 ],
                 kandilli: [
                     { name: 'Kandilli', fn: () => fetchOrhanApi('kandilli', cacheBust) },
-                    { name: `AFAD ${backupTag}`, fn: () => fetchAfadOfficial(cacheBust) },
+                    { name: `AFAD ${backupTag}`, fn: () => fetchAfadCombined(cacheBust) },
                     { name: `AFAD-2 ${backupTag}`, fn: () => fetchOrhanApi('afad', cacheBust) },
                     { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true) },
                     { name: `USGS-CDN ${backupTag}`, fn: () => fetchUsgsFeed(true, cacheBust) }
