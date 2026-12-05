@@ -1170,14 +1170,14 @@
             const sStr = past.toISOString().slice(0, 19).replace('T', '%20');
             const eStr = now.toISOString().slice(0, 19).replace('T', '%20');
 
-            let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=2000&orderby=timedesc&_t=${cacheBust}`;
+            let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=5000&orderby=timedesc&_t=${cacheBust}`;
             if (minMagnitude > 0) url += `&minmag=${minMagnitude}`;
 
-            const promises = [fetchJsonNoCache(url, 10000)];
-            // 30+ gün ve düşük eşik seçiliyse önemli (3.5+) depremlerin 2000 limitine takılıp düşmemesi için ayrıca çek
-            if (currentDays >= 30 && minMagnitude < 3.5) {
-                const bigUrl = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=1000&minmag=3.5&orderby=timedesc&_t=${cacheBust}`;
-                promises.push(fetchJsonNoCache(bigUrl, 10000).catch(() => []));
+            const promises = [fetchJsonNoCache(url, 12000)];
+            // 30+ gün ve düşük eşik seçiliyse önemli (3.0+) depremlerin 5000 limitine takılıp düşmemesi için ayrıca çek
+            if (currentDays >= 30 && minMagnitude < 3.0) {
+                const bigUrl = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=2000&minmag=3.0&orderby=timedesc&_t=${cacheBust}`;
+                promises.push(fetchJsonNoCache(bigUrl, 12000).catch(() => []));
             }
 
             const results = await Promise.all(promises);
@@ -1220,41 +1220,14 @@
             const past = new Date(now.getTime() - currentDays * 24 * 60 * 60 * 1000);
             const cutoffMs = past.getTime();
 
-            if (currentDays <= 1) {
-                const url = `https://api.orhanaydogdu.com.tr/deprem/${provider}/live?limit=500&_t=${cacheBust}`;
-                const json = await fetchJsonNoCache(url, 9000);
-                if (!json || !Array.isArray(json.result)) throw new Error(`${provider} geçersiz veri`);
-                return mapOrhanItems(json.result, provider).filter(item => !item.date || item.date >= cutoffMs);
-            }
+            // Cloudflare rate-limit'e takılmamak için tekil istek kullan
+            const url = currentDays <= 1
+                ? `https://api.orhanaydogdu.com.tr/deprem/${provider}/live?limit=500&_t=${cacheBust}`
+                : `https://api.orhanaydogdu.com.tr/deprem/${provider}/archive?date=${past.toISOString().slice(0, 10)}&date_end=${now.toISOString().slice(0, 10)}&limit=500&_t=${cacheBust}`;
 
-            // Çok günlük aralıklar için archive endpoint'inden paralel sayfalı çekim (max 100/sayfa döner)
-            const sDate = past.toISOString().slice(0, 10);
-            const eDate = now.toISOString().slice(0, 10);
-            const offsets = [0, 100, 200, 300, 400];
-            const pages = await Promise.all(
-                offsets.map(skip =>
-                    fetchJsonNoCache(
-                        `https://api.orhanaydogdu.com.tr/deprem/${provider}/archive?date=${sDate}&date_end=${eDate}&limit=100&skip=${skip}&_t=${cacheBust}`,
-                        9000
-                    ).catch(() => null)
-                )
-            );
-
-            const merged = new Map();
-            let anyOk = false;
-            pages.forEach(json => {
-                if (json && Array.isArray(json.result)) {
-                    anyOk = true;
-                    mapOrhanItems(json.result, provider).forEach(item => {
-                        if ((!item.date || item.date >= cutoffMs) && !merged.has(item.id)) {
-                            merged.set(item.id, item);
-                        }
-                    });
-                }
-            });
-
-            if (!anyOk) throw new Error(`${provider} archive yanıt vermedi`);
-            return Array.from(merged.values());
+            const json = await fetchJsonNoCache(url, 9000);
+            if (!json || !Array.isArray(json.result)) throw new Error(`${provider} geçersiz veri`);
+            return mapOrhanItems(json.result, provider).filter(item => !item.date || item.date >= cutoffMs);
         }
 
         async function fetchUsgsQuery(turkeyOnly) {
@@ -1262,16 +1235,16 @@
             const startTime = past.toISOString();
 
             let minM = minMagnitude;
-            if (minMagnitude === 0 && currentDays >= 365) minM = 3.5;
+            if (minMagnitude === 0 && currentDays >= 365) minM = 4.0;
             else if (minMagnitude === 0 && currentDays >= 30) minM = 2.5;
             else if (turkeyOnly && minMagnitude === 0 && currentDays >= 7) minM = 1.5;
 
-            let url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=500&orderby=time`;
+            let url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=2500&orderby=time`;
             if (turkeyOnly) {
                 url += `&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45`;
             }
 
-            const data = await fetchJsonNoCache(url, 11000);
+            const data = await fetchJsonNoCache(url, 12000);
             return mapUsgsFeatures(data.features, turkeyOnly ? 'USGS-TR' : 'USGS');
         }
 
@@ -1611,7 +1584,7 @@
             mapMarkers.forEach(m => leafletMap.removeLayer(m));
             mapMarkers = [];
 
-            list.slice(0, 200).forEach(item => {
+            list.slice(0, 500).forEach(item => {
                 if (!isNaN(item.lat) && !isNaN(item.lng) && item.lat !== 0) {
                     const { bg } = getMagnitudeColor(item.mag);
                     const { fullDate, trTime } = formatDateInfo(item.date, item.lng);
