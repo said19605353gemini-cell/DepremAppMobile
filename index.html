@@ -1111,7 +1111,7 @@
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
             try {
-                const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+                const res = await fetch(url, { signal: controller.signal });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return await res.json();
             } finally {
@@ -1257,7 +1257,7 @@
             return Array.from(merged.values());
         }
 
-        async function fetchUsgsQuery(turkeyOnly, cacheBust) {
+        async function fetchUsgsQuery(turkeyOnly) {
             const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
             const startTime = past.toISOString();
 
@@ -1266,7 +1266,7 @@
             else if (minMagnitude === 0 && currentDays >= 30) minM = 2.5;
             else if (turkeyOnly && minMagnitude === 0 && currentDays >= 7) minM = 1.5;
 
-            let url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=500&orderby=time&_t=${cacheBust}`;
+            let url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=500&orderby=time`;
             if (turkeyOnly) {
                 url += `&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45`;
             }
@@ -1275,11 +1275,15 @@
             return mapUsgsFeatures(data.features, turkeyOnly ? 'USGS-TR' : 'USGS');
         }
 
-        async function fetchUsgsFeed(cacheBust) {
+        async function fetchUsgsFeed(turkeyOnly, cacheBust) {
             const feed = currentDays <= 1 ? 'all_day.geojson' : (currentDays <= 7 ? 'all_week.geojson' : 'all_month.geojson');
             const url = `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feed}?_t=${cacheBust}`;
             const data = await fetchJsonNoCache(url, 10000);
-            return mapUsgsFeatures(data.features, 'USGS-CDN');
+            let items = mapUsgsFeatures(data.features, 'USGS-CDN');
+            if (turkeyOnly) {
+                items = items.filter(x => x.lat >= 35 && x.lat <= 43 && x.lng >= 25 && x.lng <= 45);
+            }
+            return items;
         }
 
         async function loadData(isBackground = false) {
@@ -1297,17 +1301,19 @@
                     { name: 'AFAD', fn: () => fetchAfadOfficial(cacheBust) },
                     { name: `AFAD ${backupTag}`, fn: () => fetchOrhanApi('afad', cacheBust) },
                     { name: `Kandilli ${backupTag}`, fn: () => fetchOrhanApi('kandilli', cacheBust) },
-                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true, cacheBust) }
+                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true) },
+                    { name: `USGS-CDN ${backupTag}`, fn: () => fetchUsgsFeed(true, cacheBust) }
                 ],
                 kandilli: [
                     { name: 'Kandilli', fn: () => fetchOrhanApi('kandilli', cacheBust) },
                     { name: `AFAD ${backupTag}`, fn: () => fetchAfadOfficial(cacheBust) },
                     { name: `AFAD-2 ${backupTag}`, fn: () => fetchOrhanApi('afad', cacheBust) },
-                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true, cacheBust) }
+                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true) },
+                    { name: `USGS-CDN ${backupTag}`, fn: () => fetchUsgsFeed(true, cacheBust) }
                 ],
                 usgs: [
-                    { name: 'USGS', fn: () => fetchUsgsQuery(false, cacheBust) },
-                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsFeed(cacheBust) }
+                    { name: 'USGS', fn: () => fetchUsgsQuery(false) },
+                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsFeed(false, cacheBust) }
                 ]
             };
 
