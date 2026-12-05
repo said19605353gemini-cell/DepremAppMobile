@@ -988,6 +988,22 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function normalizeText(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/İ/g, 'i')
+                .replace(/I/g, 'i')
+                .replace(/ı/g, 'i')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/ç/g, 'c')
+                .replace(/ğ/g, 'g')
+                .replace(/ö/g, 'o')
+                .replace(/ş/g, 's')
+                .replace(/ü/g, 'u');
+        }
+
         function updateLiveIndicator() {
             const t = i18n[currentLang] || i18n.tr;
             const dot = document.getElementById('live-dot');
@@ -1129,21 +1145,11 @@
             });
         }
 
-        async function fetchAfadOfficial(cacheBust) {
-            const now = new Date();
-            const past = new Date(now.getTime() - currentDays * 24 * 60 * 60 * 1000);
-            const sStr = past.toISOString().slice(0, 19).replace('T', '%20');
-            const eStr = now.toISOString().slice(0, 19).replace('T', '%20');
-
-            let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=500&orderby=timedesc&_t=${cacheBust}`;
-            if (minMagnitude > 0) url += `&minmag=${minMagnitude}`;
-
-            const data = await fetchJsonNoCache(url, 9000);
-            if (!Array.isArray(data)) throw new Error("AFAD geçersiz veri");
-
-            return data.map(x => {
+        function mapAfadItems(data) {
+            return (Array.isArray(data) ? data : []).map(x => {
                 const dNum = parseFloat(x.depth);
                 return {
+                    id: x.eventID ? `afad_${x.eventID}` : `${x.date}_${x.latitude}_${x.longitude}`,
                     mag: parseFloat(x.magnitude) || 0,
                     location: x.location || 'Konum belirtilmedi',
                     country: x.country || 'Türkiye',
@@ -1158,19 +1164,43 @@
             });
         }
 
-        async function fetchOrhanApi(provider, cacheBust) {
-            const url = `https://api.orhanaydogdu.com.tr/deprem/${provider}/live?limit=500&_t=${cacheBust}`;
-            const json = await fetchJsonNoCache(url, 9000);
-            if (!json || !Array.isArray(json.result)) throw new Error(`${provider} geçersiz veri`);
+        async function fetchAfadOfficial(cacheBust) {
+            const now = new Date();
+            const past = new Date(now.getTime() - currentDays * 24 * 60 * 60 * 1000);
+            const sStr = past.toISOString().slice(0, 19).replace('T', '%20');
+            const eStr = now.toISOString().slice(0, 19).replace('T', '%20');
 
-            const cutoffMs = Date.now() - currentDays * 24 * 60 * 60 * 1000;
-            const list = json.result.map(x => {
+            let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=2000&orderby=timedesc&_t=${cacheBust}`;
+            if (minMagnitude > 0) url += `&minmag=${minMagnitude}`;
+
+            const promises = [fetchJsonNoCache(url, 10000)];
+            // 30+ gün ve düşük eşik seçiliyse önemli (3.5+) depremlerin 2000 limitine takılıp düşmemesi için ayrıca çek
+            if (currentDays >= 30 && minMagnitude < 3.5) {
+                const bigUrl = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=1000&minmag=3.5&orderby=timedesc&_t=${cacheBust}`;
+                promises.push(fetchJsonNoCache(bigUrl, 10000).catch(() => []));
+            }
+
+            const results = await Promise.all(promises);
+            if (!Array.isArray(results[0])) throw new Error("AFAD geçersiz veri");
+
+            const merged = new Map();
+            results.forEach(arr => {
+                mapAfadItems(arr).forEach(item => {
+                    if (!merged.has(item.id)) merged.set(item.id, item);
+                });
+            });
+            return Array.from(merged.values());
+        }
+
+        function mapOrhanItems(items, provider) {
+            return (Array.isArray(items) ? items : []).map(x => {
                 const coords = x.geojson?.coordinates || [];
                 const dNum = parseFloat(x.depth);
                 const epochMs = typeof x.created_at === 'number'
                     ? x.created_at * 1000
                     : getEventEpoch(x.date_time ? `${x.date_time}+03:00` : '');
                 return {
+                    id: x.earthquake_id || `${epochMs}_${x.title}`,
                     mag: parseFloat(x.mag) || 0,
                     location: x.title || 'Konum belirtilmedi',
                     country: 'Türkiye',
@@ -1182,12 +1212,49 @@
                     lng: coords.length > 0 ? parseFloat(coords[0]) : 0,
                     source: provider === 'kandilli' ? 'Kandilli' : 'AFAD-Yedek'
                 };
-            }).filter(item => !item.date || item.date >= cutoffMs);
+            });
+        }
 
-            if (!list.length && json.result.length) {
-                throw new Error(`${provider} seçilen aralıkta boş`);
+        async function fetchOrhanApi(provider, cacheBust) {
+            const now = new Date();
+            const past = new Date(now.getTime() - currentDays * 24 * 60 * 60 * 1000);
+            const cutoffMs = past.getTime();
+
+            if (currentDays <= 1) {
+                const url = `https://api.orhanaydogdu.com.tr/deprem/${provider}/live?limit=500&_t=${cacheBust}`;
+                const json = await fetchJsonNoCache(url, 9000);
+                if (!json || !Array.isArray(json.result)) throw new Error(`${provider} geçersiz veri`);
+                return mapOrhanItems(json.result, provider).filter(item => !item.date || item.date >= cutoffMs);
             }
-            return list;
+
+            // Çok günlük aralıklar için archive endpoint'inden paralel sayfalı çekim (max 100/sayfa döner)
+            const sDate = past.toISOString().slice(0, 10);
+            const eDate = now.toISOString().slice(0, 10);
+            const offsets = [0, 100, 200, 300, 400];
+            const pages = await Promise.all(
+                offsets.map(skip =>
+                    fetchJsonNoCache(
+                        `https://api.orhanaydogdu.com.tr/deprem/${provider}/archive?date=${sDate}&date_end=${eDate}&limit=100&skip=${skip}&_t=${cacheBust}`,
+                        9000
+                    ).catch(() => null)
+                )
+            );
+
+            const merged = new Map();
+            let anyOk = false;
+            pages.forEach(json => {
+                if (json && Array.isArray(json.result)) {
+                    anyOk = true;
+                    mapOrhanItems(json.result, provider).forEach(item => {
+                        if ((!item.date || item.date >= cutoffMs) && !merged.has(item.id)) {
+                            merged.set(item.id, item);
+                        }
+                    });
+                }
+            });
+
+            if (!anyOk) throw new Error(`${provider} archive yanıt vermedi`);
+            return Array.from(merged.values());
         }
 
         async function fetchUsgsQuery(turkeyOnly, cacheBust) {
@@ -1299,14 +1366,14 @@
         }
 
         function applyFilters() {
-            const query = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+            const query = normalizeText((document.getElementById('searchInput').value || '').trim());
             let filtered = rawData.filter(item => {
                 if (item.mag < minMagnitude) return false;
                 if (query) {
-                    const loc = (item.location || '').toLowerCase();
-                    const country = (item.country || '').toLowerCase();
-                    const prov = (item.province || '').toLowerCase();
-                    const dist = (item.district || '').toLowerCase();
+                    const loc = normalizeText(item.location);
+                    const country = normalizeText(item.country);
+                    const prov = normalizeText(item.province);
+                    const dist = normalizeText(item.district);
                     if (!loc.includes(query) && !country.includes(query) && !prov.includes(query) && !dist.includes(query)) return false;
                 }
                 return true;
