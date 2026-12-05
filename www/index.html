@@ -1170,11 +1170,11 @@
             const sStr = past.toISOString().slice(0, 19).replace('T', '%20');
             const eStr = now.toISOString().slice(0, 19).replace('T', '%20');
 
-            let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=5000&orderby=timedesc&_t=${cacheBust}`;
+            let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=2000&orderby=timedesc&_t=${cacheBust}`;
             if (minMagnitude > 0) url += `&minmag=${minMagnitude}`;
 
             const promises = [fetchJsonNoCache(url, 12000)];
-            // 30+ gün ve düşük eşik seçiliyse önemli (3.0+) depremlerin 5000 limitine takılıp düşmemesi için ayrıca çek
+            // 30+ gün ve düşük eşik seçiliyse önemli (3.0+) depremlerin 2000 limitine takılıp düşmemesi için ayrıca çek
             if (currentDays >= 30 && minMagnitude < 3.0) {
                 const bigUrl = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=2000&minmag=3.0&orderby=timedesc&_t=${cacheBust}`;
                 promises.push(fetchJsonNoCache(bigUrl, 12000).catch(() => []));
