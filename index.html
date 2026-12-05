@@ -571,7 +571,8 @@
                 <!-- Kaynak Seçimi -->
                 <div class="filter-group">
                     <div class="filter-wrap">
-                        <div class="pill active" id="src-afad" onclick="setSource('afad', this)">🇹🇷 Türkiye</div>
+                        <div class="pill active" id="src-afad" onclick="setSource('afad', this)">🇹🇷 AFAD</div>
+                        <div class="pill" id="src-kandilli" onclick="setSource('kandilli', this)">📡 Kandilli</div>
                         <div class="pill" id="src-usgs" onclick="setSource('usgs', this)">🌍 Dünya</div>
                     </div>
                 </div>
@@ -649,8 +650,10 @@
                 statMax: "En Yüksek",
                 statFelt: "Hissedilen (3+)",
                 searchPlaceholder: "Şehir veya bölge ara (Örn: İzmir, İstanbul)...",
-                srcTurkey: "🇹🇷 Türkiye",
+                srcTurkey: "🇹🇷 AFAD",
+                srcKandilli: "📡 Kandilli",
                 srcWorld: "🌍 Dünya",
+                backupUsed: "Yedek",
                 lblTimeRange: "Zaman:",
                 lblMagnitude: "Şiddet:",
                 lblSorting: "Sıralama:",
@@ -683,8 +686,10 @@
                 statMax: "Highest",
                 statFelt: "Felt (3+)",
                 searchPlaceholder: "Search city or region...",
-                srcTurkey: "🇹🇷 Turkey",
+                srcTurkey: "🇹🇷 AFAD",
+                srcKandilli: "📡 Kandilli",
                 srcWorld: "🌍 World",
+                backupUsed: "Backup",
                 lblTimeRange: "Time:",
                 lblMagnitude: "Magnitude:",
                 lblSorting: "Sort:",
@@ -930,6 +935,7 @@
             document.getElementById('txt-stat-felt').innerText = t.statFelt;
             document.getElementById('searchInput').placeholder = t.searchPlaceholder;
             document.getElementById('src-afad').innerText = t.srcTurkey;
+            document.getElementById('src-kandilli').innerText = t.srcKandilli || '📡 Kandilli';
             document.getElementById('src-usgs').innerText = t.srcWorld;
             document.getElementById('txt-lbl-timerange').innerText = t.lblTimeRange;
             document.getElementById('txt-lbl-magnitude').innerText = t.lblMagnitude;
@@ -969,6 +975,7 @@
         let autoRefreshEnabled = true;
         let autoRefreshTimer = null;
         let lastUpdatedAt = null;
+        let activeServerName = '';
         let pendingFocusEq = null;
 
         function escapeHtml(str) {
@@ -989,15 +996,16 @@
 
             dot.classList.toggle('paused', !autoRefreshEnabled);
             const baseLabel = t.liveStatus.replace(/^●\s*/, '');
+            const srvPart = activeServerName ? ` (${activeServerName})` : '';
             if (!autoRefreshEnabled) {
-                textEl.innerText = `${baseLabel} (⏸)`;
+                textEl.innerText = `${baseLabel}${srvPart} (⏸)`;
             } else if (lastUpdatedAt) {
                 const hh = String(lastUpdatedAt.getHours()).padStart(2, '0');
                 const mm = String(lastUpdatedAt.getMinutes()).padStart(2, '0');
                 const ss = String(lastUpdatedAt.getSeconds()).padStart(2, '0');
-                textEl.innerText = `${baseLabel} • ${hh}:${mm}:${ss}`;
+                textEl.innerText = `${baseLabel}${srvPart} • ${hh}:${mm}:${ss}`;
             } else {
-                textEl.innerText = baseLabel;
+                textEl.innerText = `${baseLabel}${srvPart}`;
             }
         }
 
@@ -1039,10 +1047,9 @@
         function setSource(src, el) {
             currentSource = src;
             currentPage = 1;
-            document.getElementById('src-afad').classList.remove('active');
-            document.getElementById('src-usgs').classList.remove('active');
+            document.querySelectorAll('#src-afad, #src-kandilli, #src-usgs').forEach(b => b.classList.remove('active'));
             el.classList.add('active');
-            loadData();
+            resetAndLoadData();
         }
 
         function setMagnitudeFilter(mag, el) {
@@ -1064,6 +1071,7 @@
             rawData = [];
             currentFilteredList = [];
             currentPage = 1;
+            activeServerName = '';
             try {
                 localStorage.clear();
                 sessionStorage.clear();
@@ -1078,8 +1086,133 @@
             document.getElementById('stat-max').innerText = '-';
             document.getElementById('stat-felt').innerText = '-';
             document.getElementById('paginationContainer').style.display = 'none';
+            updateLiveIndicator();
 
             loadData(false);
+        }
+
+        async function fetchJsonNoCache(url, timeoutMs = 9000) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return await res.json();
+            } finally {
+                clearTimeout(timeoutId);
+            }
+        }
+
+        function mapUsgsFeatures(features, sourceLabel) {
+            return (features || []).map(f => {
+                const coords = f.geometry?.coordinates || [];
+                const place = f.properties.place || 'Global';
+                let country = 'Dünya';
+                if (place.includes('Turkey') || place.includes('Türkiye') || place.includes('Kahramanmaras') || place.includes('Düzce') || place.includes('Izmir') || place.includes('Malatya')) {
+                    country = 'Türkiye';
+                } else if (place.includes(',')) {
+                    const parts = place.split(',');
+                    country = parts[parts.length - 1].trim();
+                }
+                return {
+                    mag: typeof f.properties.mag === 'number' ? f.properties.mag : 0,
+                    location: place,
+                    country: country,
+                    province: '',
+                    district: '',
+                    depth: coords.length > 2 && coords[2] !== null ? Number(coords[2]).toFixed(1) : '-',
+                    date: f.properties.time,
+                    lat: coords.length > 1 ? coords[1] : 0,
+                    lng: coords.length > 0 ? coords[0] : 0,
+                    source: sourceLabel
+                };
+            });
+        }
+
+        async function fetchAfadOfficial(cacheBust) {
+            const now = new Date();
+            const past = new Date(now.getTime() - currentDays * 24 * 60 * 60 * 1000);
+            const sStr = past.toISOString().slice(0, 19).replace('T', '%20');
+            const eStr = now.toISOString().slice(0, 19).replace('T', '%20');
+
+            let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=500&orderby=timedesc&_t=${cacheBust}`;
+            if (minMagnitude > 0) url += `&minmag=${minMagnitude}`;
+
+            const data = await fetchJsonNoCache(url, 9000);
+            if (!Array.isArray(data)) throw new Error("AFAD geçersiz veri");
+
+            return data.map(x => {
+                const dNum = parseFloat(x.depth);
+                return {
+                    mag: parseFloat(x.magnitude) || 0,
+                    location: x.location || 'Konum belirtilmedi',
+                    country: x.country || 'Türkiye',
+                    province: x.province || '',
+                    district: x.district || '',
+                    depth: !isNaN(dNum) ? dNum.toFixed(1) : '-',
+                    date: x.date ? String(x.date) : '',
+                    lat: parseFloat(x.latitude),
+                    lng: parseFloat(x.longitude),
+                    source: 'AFAD'
+                };
+            });
+        }
+
+        async function fetchOrhanApi(provider, cacheBust) {
+            const url = `https://api.orhanaydogdu.com.tr/deprem/${provider}/live?limit=500&_t=${cacheBust}`;
+            const json = await fetchJsonNoCache(url, 9000);
+            if (!json || !Array.isArray(json.result)) throw new Error(`${provider} geçersiz veri`);
+
+            const cutoffMs = Date.now() - currentDays * 24 * 60 * 60 * 1000;
+            const list = json.result.map(x => {
+                const coords = x.geojson?.coordinates || [];
+                const dNum = parseFloat(x.depth);
+                const epochMs = typeof x.created_at === 'number'
+                    ? x.created_at * 1000
+                    : getEventEpoch(x.date_time ? `${x.date_time}+03:00` : '');
+                return {
+                    mag: parseFloat(x.mag) || 0,
+                    location: x.title || 'Konum belirtilmedi',
+                    country: 'Türkiye',
+                    province: x.location_properties?.epiCenter?.name || '',
+                    district: '',
+                    depth: !isNaN(dNum) ? dNum.toFixed(1) : '-',
+                    date: epochMs,
+                    lat: coords.length > 1 ? parseFloat(coords[1]) : 0,
+                    lng: coords.length > 0 ? parseFloat(coords[0]) : 0,
+                    source: provider === 'kandilli' ? 'Kandilli' : 'AFAD-Yedek'
+                };
+            }).filter(item => !item.date || item.date >= cutoffMs);
+
+            if (!list.length && json.result.length) {
+                throw new Error(`${provider} seçilen aralıkta boş`);
+            }
+            return list;
+        }
+
+        async function fetchUsgsQuery(turkeyOnly, cacheBust) {
+            const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
+            const startTime = past.toISOString();
+
+            let minM = minMagnitude;
+            if (minMagnitude === 0 && currentDays >= 365) minM = 3.5;
+            else if (minMagnitude === 0 && currentDays >= 30) minM = 2.5;
+            else if (turkeyOnly && minMagnitude === 0 && currentDays >= 7) minM = 1.5;
+
+            let url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=500&orderby=time&_t=${cacheBust}`;
+            if (turkeyOnly) {
+                url += `&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45`;
+            }
+
+            const data = await fetchJsonNoCache(url, 11000);
+            return mapUsgsFeatures(data.features, turkeyOnly ? 'USGS-TR' : 'USGS');
+        }
+
+        async function fetchUsgsFeed(cacheBust) {
+            const feed = currentDays <= 1 ? 'all_day.geojson' : (currentDays <= 7 ? 'all_week.geojson' : 'all_month.geojson');
+            const url = `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feed}?_t=${cacheBust}`;
+            const data = await fetchJsonNoCache(url, 10000);
+            return mapUsgsFeatures(data.features, 'USGS-CDN');
         }
 
         async function loadData(isBackground = false) {
@@ -1090,157 +1223,45 @@
             }
 
             const cacheBust = Date.now();
-            try {
-                if (currentSource === 'afad') {
-                    const now = new Date();
-                    const past = new Date(now.getTime() - currentDays * 24 * 60 * 60 * 1000);
+            const backupTag = t.backupUsed || 'Yedek';
 
-                    const sStr = past.toISOString().slice(0, 19).replace('T', '%20');
-                    const eStr = now.toISOString().slice(0, 19).replace('T', '%20');
+            const pipelines = {
+                afad: [
+                    { name: 'AFAD', fn: () => fetchAfadOfficial(cacheBust) },
+                    { name: `AFAD ${backupTag}`, fn: () => fetchOrhanApi('afad', cacheBust) },
+                    { name: `Kandilli ${backupTag}`, fn: () => fetchOrhanApi('kandilli', cacheBust) },
+                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true, cacheBust) }
+                ],
+                kandilli: [
+                    { name: 'Kandilli', fn: () => fetchOrhanApi('kandilli', cacheBust) },
+                    { name: `AFAD ${backupTag}`, fn: () => fetchAfadOfficial(cacheBust) },
+                    { name: `AFAD-2 ${backupTag}`, fn: () => fetchOrhanApi('afad', cacheBust) },
+                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true, cacheBust) }
+                ],
+                usgs: [
+                    { name: 'USGS', fn: () => fetchUsgsQuery(false, cacheBust) },
+                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsFeed(cacheBust) }
+                ]
+            };
 
-                    let url = `https://deprem.afad.gov.tr/apiv2/event/filter?start=${sStr}&end=${eStr}&limit=500&orderby=timedesc&_t=${cacheBust}`;
-                    if (minMagnitude > 0) {
-                        url += `&minmag=${minMagnitude}`;
+            const chain = pipelines[currentSource] || pipelines.afad;
+            for (const step of chain) {
+                try {
+                    const list = await step.fn();
+                    if (Array.isArray(list)) {
+                        rawData = list;
+                        activeServerName = step.name;
+                        lastUpdatedAt = new Date();
+                        updateLiveIndicator();
+                        applyFilters();
+                        return;
                     }
-
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 9000);
-
-                    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-                    clearTimeout(timeoutId);
-
-                    if (!res.ok) throw new Error(`AFAD HTTP ${res.status}`);
-                    const data = await res.json();
-                    if (!Array.isArray(data)) throw new Error("AFAD geçersiz veri");
-
-                    rawData = data.map(x => {
-                        const dNum = parseFloat(x.depth);
-                        return {
-                            mag: parseFloat(x.magnitude) || 0,
-                            location: x.location || 'Konum belirtilmedi',
-                            country: x.country || 'Türkiye',
-                            province: x.province || '',
-                            district: x.district || '',
-                            depth: !isNaN(dNum) ? dNum.toFixed(1) : '-',
-                            date: x.date ? String(x.date) : '',
-                            lat: parseFloat(x.latitude),
-                            lng: parseFloat(x.longitude),
-                            source: 'AFAD'
-                        };
-                    });
-                } else {
-                    const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
-                    const startTime = past.toISOString();
-
-                    let minM = minMagnitude;
-                    if (minMagnitude === 0 && currentDays >= 365) minM = 3.5;
-                    else if (minMagnitude === 0 && currentDays >= 30) minM = 2.5;
-
-                    const url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=500&orderby=time&_t=${cacheBust}`;
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 12000);
-                    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-                    clearTimeout(timeoutId);
-
-                    if (!res.ok) throw new Error(`USGS HTTP ${res.status}`);
-                    const data = await res.json();
-                    rawData = (data.features || []).map(f => {
-                        const coords = f.geometry?.coordinates || [];
-                        const place = f.properties.place || 'Global';
-                        let country = 'Dünya';
-                        if (place.includes('Turkey') || place.includes('Türkiye') || place.includes('Kahramanmaras') || place.includes('Düzce') || place.includes('Izmir') || place.includes('Malatya')) {
-                            country = 'Türkiye';
-                        } else if (place.includes(',')) {
-                            const parts = place.split(',');
-                            country = parts[parts.length - 1].trim();
-                        }
-
-                        return {
-                            mag: typeof f.properties.mag === 'number' ? f.properties.mag : 0,
-                            location: place,
-                            country: country,
-                            province: '',
-                            district: '',
-                            depth: coords.length > 2 && coords[2] !== null ? Number(coords[2]).toFixed(1) : '-',
-                            date: f.properties.time,
-                            lat: coords.length > 1 ? coords[1] : 0,
-                            lng: coords.length > 0 ? coords[0] : 0,
-                            source: 'USGS'
-                        };
-                    });
-                }
-
-                lastUpdatedAt = new Date();
-                updateLiveIndicator();
-                applyFilters();
-            } catch (err) {
-                console.warn("Ana veri çekilemedi, yedek arşive geçiliyor:", err);
-                if (!isBackground) {
-                    tryFallbackData();
+                } catch (err) {
+                    console.warn(`${step.name} sunucusu yanıt vermedi:`, err);
                 }
             }
-        }
 
-        async function tryFallbackData() {
-            const container = document.getElementById('eqContainer');
-            const t = i18n[currentLang] || i18n.tr;
-            const cacheBust = Date.now();
-            try {
-                const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
-                const startTime = past.toISOString();
-
-                let minM = minMagnitude;
-                if (minMagnitude === 0) {
-                    if (currentDays >= 30) minM = 3.0;
-                    else if (currentDays >= 7) minM = 1.5;
-                }
-
-                let url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=200&orderby=time&_t=${cacheBust}`;
-                if (currentSource === 'afad') {
-                    url += `&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45`;
-                }
-
-                const res = await fetch(url, { cache: 'no-store' });
-                const data = await res.json();
-                rawData = (data.features || []).map(f => {
-                    const coords = f.geometry?.coordinates || [];
-                    const place = f.properties.place || 'Türkiye & Çevresi';
-                    let country = place.includes(',') ? place.split(',').pop().trim() : 'Bölgesel';
-                    return {
-                        mag: typeof f.properties.mag === 'number' ? f.properties.mag : 0,
-                        location: place,
-                        country: country,
-                        province: '',
-                        district: '',
-                        depth: coords.length > 2 && coords[2] !== null ? Number(coords[2]).toFixed(1) : '-',
-                        date: f.properties.time,
-                        lat: coords.length > 1 ? coords[1] : 0,
-                        lng: coords.length > 0 ? coords[0] : 0,
-                        source: 'USGS-Fallback'
-                    };
-                });
-
-                if (rawData.length === 0 && currentSource === 'afad') {
-                    const res2 = await fetch(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(startTime)}&minmagnitude=${Math.max(minMagnitude, 2.5)}&limit=100&orderby=time&_t=${cacheBust}`, { cache: 'no-store' });
-                    const data2 = await res2.json();
-                    rawData = (data2.features || []).map(f => ({
-                        mag: typeof f.properties.mag === 'number' ? f.properties.mag : 0,
-                        location: f.properties.place || 'Global',
-                        country: (f.properties.place || '').includes(',') ? f.properties.place.split(',').pop().trim() : 'Dünya',
-                        province: '',
-                        district: '',
-                        depth: (f.geometry?.coordinates?.length > 2 && f.geometry.coordinates[2] !== null) ? Number(f.geometry.coordinates[2]).toFixed(1) : '-',
-                        date: f.properties.time,
-                        lat: f.geometry?.coordinates?.[1] || 0,
-                        lng: f.geometry?.coordinates?.[0] || 0,
-                        source: 'USGS-Fallback'
-                    }));
-                }
-
-                lastUpdatedAt = new Date();
-                updateLiveIndicator();
-                applyFilters();
-            } catch (e) {
+            if (!isBackground) {
                 container.innerHTML = `<div class="spinner" style="color:#ef4444;">${t.loadError}</div>`;
             }
         }
