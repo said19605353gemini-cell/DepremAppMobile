@@ -1158,6 +1158,90 @@
             });
         }
 
+        function mapEmscFeatures(features, turkeyOnly) {
+            return (features || []).map(f => {
+                const props = f.properties || {};
+                const coords = f.geometry?.coordinates || [];
+                const place = props.flynn_region || 'Global';
+                const depthVal = typeof props.depth === 'number'
+                    ? props.depth
+                    : (coords.length > 2 && coords[2] !== null ? Math.abs(Number(coords[2])) : NaN);
+                const lat = typeof props.lat === 'number' ? props.lat : (coords.length > 1 ? coords[1] : 0);
+                const lng = typeof props.lon === 'number' ? props.lon : (coords.length > 0 ? coords[0] : 0);
+                let country = turkeyOnly || /TURKEY|TÜRKIYE/i.test(place) ? 'Türkiye' : place;
+
+                return {
+                    mag: typeof props.mag === 'number' ? props.mag : (parseFloat(props.mag) || 0),
+                    location: place,
+                    country: country,
+                    province: '',
+                    district: '',
+                    depth: !isNaN(depthVal) ? depthVal.toFixed(1) : '-',
+                    date: props.time || '',
+                    lat: lat,
+                    lng: lng,
+                    source: 'EMSC'
+                };
+            });
+        }
+
+        async function fetchEmscQuery(turkeyOnly) {
+            const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
+            const startTime = past.toISOString();
+
+            let minM = minMagnitude;
+            if (minMagnitude === 0 && currentDays >= 365) minM = 3.5;
+            else if (minMagnitude === 0 && currentDays >= 30) minM = 2.0;
+
+            let url = `https://www.seismicportal.eu/fdsnws/event/1/query?format=json&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=1000`;
+            if (turkeyOnly) {
+                url += `&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45`;
+            }
+
+            const data = await fetchJsonNoCache(url, 12000);
+            return mapEmscFeatures(data.features, turkeyOnly);
+        }
+
+        async function fetchGfzQuery(turkeyOnly) {
+            const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
+            const startTime = past.toISOString().slice(0, 19);
+
+            let minM = minMagnitude;
+            if (minMagnitude === 0 && currentDays >= 365) minM = 4.0;
+            else if (minMagnitude === 0 && currentDays >= 30) minM = 2.5;
+
+            let url = `https://geofon.gfz-potsdam.de/fdsnws/event/1/query?format=text&starttime=${encodeURIComponent(startTime)}&minmagnitude=${minM}&limit=1000`;
+            if (turkeyOnly) {
+                url += `&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45`;
+            }
+
+            const text = await fetchTextNoCache(url, 12000);
+            const lines = text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+            return lines.map(line => {
+                const cols = line.split('|');
+                const timeStr = (cols[1] || '').trim();
+                const lat = parseFloat(cols[2]) || 0;
+                const lng = parseFloat(cols[3]) || 0;
+                const depthNum = parseFloat(cols[4]);
+                const mag = parseFloat(cols[10]) || 0;
+                const loc = (cols[12] || '').trim() || 'Global';
+                const country = turkeyOnly || /Turkey|Türkiye/i.test(loc) ? 'Türkiye' : (loc.includes(',') ? loc.split(',').pop().trim() : loc);
+
+                return {
+                    mag,
+                    location: loc,
+                    country,
+                    province: '',
+                    district: '',
+                    depth: !isNaN(depthNum) ? depthNum.toFixed(1) : '-',
+                    date: timeStr,
+                    lat,
+                    lng,
+                    source: 'GFZ'
+                };
+            });
+        }
+
         async function fetchUsgsQuery(turkeyOnly) {
             const past = new Date(Date.now() - currentDays * 24 * 60 * 60 * 1000);
             const startTime = past.toISOString();
@@ -1197,15 +1281,29 @@
             const backupTag = t.backupUsed || 'Yedek';
             const turkeyOnly = currentSource === 'turkey';
 
-            const chain = [
-                { name: 'USGS', fn: () => fetchUsgsQuery(turkeyOnly) },
-                { name: `USGS ${backupTag}`, fn: () => fetchUsgsFeed(turkeyOnly, cacheBust) }
-            ];
+            const chain = turkeyOnly
+                ? [
+                    { name: 'EMSC', fn: () => fetchEmscQuery(true) },
+                    { name: `GFZ ${backupTag}`, fn: () => fetchGfzQuery(true) },
+                    { name: `USGS ${backupTag}`, fn: () => fetchUsgsQuery(true) },
+                    { name: `USGS-CDN ${backupTag}`, fn: () => fetchUsgsFeed(true, cacheBust) }
+                ]
+                : [
+                    { name: 'USGS', fn: () => fetchUsgsQuery(false) },
+                    { name: `USGS-CDN ${backupTag}`, fn: () => fetchUsgsFeed(false, cacheBust) },
+                    { name: `EMSC ${backupTag}`, fn: () => fetchEmscQuery(false) },
+                    { name: `GFZ ${backupTag}`, fn: () => fetchGfzQuery(false) }
+                ];
 
+            let lastSuccessEmpty = false;
             for (const step of chain) {
                 try {
                     const list = await step.fn();
                     if (Array.isArray(list)) {
+                        if (list.length === 0) {
+                            lastSuccessEmpty = true;
+                            continue;
+                        }
                         rawData = list;
                         activeServerName = step.name;
                         lastUpdatedAt = new Date();
@@ -1216,6 +1314,15 @@
                 } catch (err) {
                     console.warn(`${step.name} sunucusu yanıt vermedi:`, err);
                 }
+            }
+
+            if (lastSuccessEmpty) {
+                rawData = [];
+                activeServerName = chain[0].name;
+                lastUpdatedAt = new Date();
+                updateLiveIndicator();
+                applyFilters();
+                return;
             }
 
             if (!isBackground) {
